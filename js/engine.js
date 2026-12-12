@@ -10,8 +10,8 @@ export const REACTIONS = {
 };
 
 // 依攻擊元素與隊伍成員，列出可以觸發的反應
-export function reactionOptions(elem, team, hitter) {
-  const has = e => team.some(t => t.elem === e && (t !== hitter || e !== elem));
+export function reactionOptions(elem, team, hitter, aura) {
+  const has = e => aura === e || team.some(t => t.elem === e && (t !== hitter || e !== elem));
   const out = [{ key: 'none', mult: 1 }];
   if (elem === 'pyro') { if (has('hydro')) out.push({ key: 'vaporize', mult: 1.5 }); if (has('cryo')) out.push({ key: 'melt', mult: 2 }); }
   if (elem === 'hydro' && has('pyro')) out.push({ key: 'vaporize', mult: 2 });
@@ -192,7 +192,7 @@ export function optimize(S, buffs, maxActions = 8) {
 }
 
 export function runAll(S0, buffs) {
-  const opts = reactionOptions(S0.elem, S0.team, S0.unit);
+  const opts = reactionOptions(S0.elem, S0.team, S0.unit, S0.enemy && S0.enemy.aura);
   const results = opts.map(R => {
     const S = { ...S0, reaction: R };
     return { reaction: R, ...optimize(S, buffs), S };

@@ -10,7 +10,7 @@ const fmt = n => Math.round(n).toLocaleString('zh-TW');
 const pct = (n, d = 1) => (n * 100).toFixed(d) + '%';
 
 const STORE = 'gdc:v1';
-const state = { roster: [], team: [], hitter: null, move: null, elem: null, reactHits: 0, enemy: { level: 100, res: 10, defRed: 0 }, buffState: {}, custom: [], seq: 1, player: null };
+const state = { roster: [], team: [], hitter: null, move: null, elem: null, reactHits: 0, enemy: { level: 100, res: 10, defRed: 0, aura: '' }, buffState: {}, custom: [], seq: 1, player: null };
 let units = new Map();
 
 function save() {
@@ -360,7 +360,7 @@ function onCalc() {
   const resAll = num($('#eRes').value, 10) / 100;
   const S = {
     unit: u, move: mv, elem: state.elem, team, reactHits: state.reactHits,
-    enemy: { level: clampInt($('#eLevel').value, 1, 200), resAll, res: {}, defRed: num($('#eDef').value, 0) / 100 },
+    enemy: { level: clampInt($('#eLevel').value, 1, 200), resAll, res: {}, defRed: num($('#eDef').value, 0) / 100, aura: $('#eAura').value },
     enabled: b => bstate(b).on,
     opts: b => bstate(b).o,
     custom: state.custom.map(c => {
@@ -450,7 +450,7 @@ async function main() {
   catch (e) { document.body.insertAdjacentHTML('afterbegin', '<p class="msg err">資料載入失敗，請重新整理頁面。</p>'); return; }
   load();
   rebuildUnits();
-  $('#eLevel').value = state.enemy.level; $('#eRes').value = state.enemy.res; $('#eDef').value = state.enemy.defRed;
+  $('#eLevel').value = state.enemy.level; $('#eRes').value = state.enemy.res; $('#eDef').value = state.enemy.defRed; $('#eAura').value = state.enemy.aura || '';
   if (state.player && state.player.uid) $('#uid').value = state.player.uid;
 
   $('#fetchBtn').onclick = onFetch;
@@ -468,8 +468,8 @@ async function main() {
   $('#move').onchange = e => { state.move = e.target.value; state.elem = null; state.reactHits = 0; save(); renderMoves(); };
   $('#elem').onchange = e => { state.elem = e.target.value; save(); };
   $('#reactHits').onchange = e => { state.reactHits = clampInt(e.target.value, 1, 99); save(); };
-  for (const id of ['eLevel', 'eRes', 'eDef']) $('#' + id).onchange = () => {
-    state.enemy = { level: num($('#eLevel').value, 100), res: num($('#eRes').value, 10), defRed: num($('#eDef').value, 0) }; save();
+  for (const id of ['eLevel', 'eRes', 'eDef', 'eAura']) $('#' + id).onchange = () => {
+    state.enemy = { level: num($('#eLevel').value, 100), res: num($('#eRes').value, 10), defRed: num($('#eDef').value, 0), aura: $('#eAura').value }; save();
   };
   $('#buffs').addEventListener('change', onBuffChange);
   $('#custom').addEventListener('input', onCustom);
