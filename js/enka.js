@@ -2,11 +2,18 @@
 // 先直接連線；若瀏覽器擋下（跨網域限制），改走公開的轉送服務。
 const API = uid => `https://enka.network/api/uid/${uid}/`;
 const ROUTES = [
-  u => u,
-  u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
-  u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-  u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+  { url: u => u },
+  { url: u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}` },
+  { url: u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
+  { url: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, wrapped: true },
+  { url: u => `https://corsproxy.io/?url=${encodeURIComponent(u)}` },
 ];
+
+function fetchWithTimeout(url, ms) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  return fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(timer));
+}
 
 const ERR = {
   400: 'UID 格式不正確',
@@ -30,12 +37,14 @@ export async function fetchShowcase(uid, onStep) {
   for (let i = 0; i < ROUTES.length; i++) {
     onStep && onStep(i);
     try {
-      const res = await fetch(ROUTES[i](API(uid)), { headers: { Accept: 'application/json' } });
+      const route = ROUTES[i];
+      const res = await fetchWithTimeout(route.url(API(uid)), 12000);
       if (!res.ok) {
         if (ERR[res.status] && [400, 404, 424, 429].includes(res.status)) throw Object.assign(new Error(ERR[res.status]), { final: true });
         lastErr = new Error(ERR[res.status] || `連線失敗（${res.status}）`); continue;
       }
-      const data = await res.json();
+      let data = await res.json();
+      if (route.wrapped) data = JSON.parse(data.contents || 'null');
       if (!data || !data.playerInfo) { lastErr = new Error('收到的資料格式不對'); continue; }
       const ttl = Math.max(Number(data.ttl) || 60, 60);
       try { localStorage.setItem(cacheKey, JSON.stringify({ until: Date.now() + ttl * 1000, data })); } catch (e) { /* 空間不足時略過 */ }
