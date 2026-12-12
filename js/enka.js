@@ -1,0 +1,55 @@
+// 從 Enka.Network 讀取展示櫃
+// 先直接連線；若瀏覽器擋下（跨網域限制），改走公開的轉送服務。
+const API = uid => `https://enka.network/api/uid/${uid}/`;
+const ROUTES = [
+  u => u,
+  u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+  u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+];
+
+const ERR = {
+  400: 'UID 格式不正確',
+  404: '找不到這個 UID 的玩家',
+  424: '遊戲正在維護或 Enka 暫時讀不到資料，請稍後再試',
+  429: '查詢太頻繁了，請等一下再試',
+  500: 'Enka 伺服器出錯，請稍後再試',
+  503: 'Enka 暫時無法使用，請稍後再試',
+};
+
+export async function fetchShowcase(uid, onStep) {
+  uid = String(uid).trim();
+  if (!/^\d{9,10}$/.test(uid)) throw new Error('UID 應該是 9 到 10 位數字');
+  const cacheKey = 'enka:' + uid;
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+    if (c && Date.now() < c.until) return { ...c.data, cached: true };
+  } catch (e) { /* 忽略 */ }
+
+  let lastErr = null;
+  for (let i = 0; i < ROUTES.length; i++) {
+    onStep && onStep(i);
+    try {
+      const res = await fetch(ROUTES[i](API(uid)), { headers: { Accept: 'application/json' } });
+      if (!res.ok) {
+        if (ERR[res.status] && [400, 404, 424, 429].includes(res.status)) throw Object.assign(new Error(ERR[res.status]), { final: true });
+        lastErr = new Error(ERR[res.status] || `連線失敗（${res.status}）`); continue;
+      }
+      const data = await res.json();
+      if (!data || !data.playerInfo) { lastErr = new Error('收到的資料格式不對'); continue; }
+      const ttl = Math.max(Number(data.ttl) || 60, 60);
+      try { localStorage.setItem(cacheKey, JSON.stringify({ until: Date.now() + ttl * 1000, data })); } catch (e) { /* 空間不足時略過 */ }
+      return data;
+    } catch (e) {
+      if (e.final) throw e;
+      lastErr = e;
+    }
+  }
+  throw new Error('連不上 Enka（' + (lastErr ? lastErr.message : '未知原因') + '）。可以改用下方「貼上資料」');
+}
+
+export function parsePasted(text) {
+  const data = JSON.parse(text);
+  if (!data.avatarInfoList && !data.playerInfo) throw new Error('看不出這是展示櫃資料');
+  return data;
+}

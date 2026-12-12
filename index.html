@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原神傷害計算器｜找出核爆最大傷害</title>
+<meta name="description" content="輸入 UID 讀取展示櫃角色，組隊後自動排列隊友的增傷與減抗，算出指定招式的期望傷害、暴擊傷害、最佳出招順序與明細。">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>原神傷害計算器</h1>
+  <p>讀取展示櫃 → 組隊 → 指定核爆招式 → 自動找出隊友技能的最佳排列，算出期望傷害與暴擊最高傷害。</p>
+</header>
+
+<main>
+<section>
+  <h2><span class="n">1</span>讀取展示櫃</h2>
+  <div class="row">
+    <input id="uid" inputmode="numeric" placeholder="輸入 UID，例如 800000000" maxlength="10">
+    <button id="fetchBtn" class="pri">讀取</button>
+  </div>
+  <p id="player" class="sub"></p>
+  <p id="fetchMsg" class="msg"></p>
+  <p class="hint">需要在遊戲「個人資料」中把角色放進角色展櫃，並開啟「顯示角色詳情」。資料來自 Enka.Network，更新可能有幾分鐘延遲。</p>
+  <details id="pasteBox">
+    <summary>讀不到時：手動貼上資料</summary>
+    <ol class="hint">
+      <li>打開 <a id="pasteLink" href="https://enka.network/" target="_blank" rel="noopener">這個連結</a>（會顯示一大段文字）。</li>
+      <li>全選、複製那段文字，貼到下面的框裡，按「匯入」。</li>
+    </ol>
+    <textarea id="pasteText" rows="4" placeholder="把整段文字貼在這裡"></textarea>
+    <button id="pasteBtn">匯入</button>
+  </details>
+</section>
+
+<section>
+  <h2><span class="n">2</span>我的角色</h2>
+  <div id="roster" class="cards"></div>
+  <button id="addManual">＋ 手動加入角色</button>
+</section>
+
+<section>
+  <h2><span class="n">3</span>隊伍與核爆招式</h2>
+  <div id="team" class="team"></div>
+  <div class="grid">
+    <label>核爆角色<select id="hitter"></select></label>
+    <label>招式<select id="move"></select></label>
+    <label>攻擊元素<select id="elem"></select></label>
+    <label id="reactHitsRow">觸發反應的段數<input id="reactHits" type="number" min="1" value="1"></label>
+  </div>
+  <p id="moveInfo" class="sub"></p>
+  <p class="hint">反應會自動比較所有可行的選項（需要隊伍裡有能掛上對應元素的角色）。</p>
+</section>
+
+<section>
+  <h2><span class="n">4</span>敵人</h2>
+  <div class="grid">
+    <label>敵人等級<input id="eLevel" type="number" min="1" max="200" value="100"></label>
+    <label>敵人抗性（%）<input id="eRes" type="number" step="any" value="10"></label>
+    <label>其他減防（%）<input id="eDef" type="number" step="any" value="0"></label>
+  </div>
+  <p class="hint">大多數敵人抗性是 10%。深境螺旋 12 層敵人等級約 95～100。</p>
+</section>
+
+<section>
+  <h2><span class="n">5</span>隊友增益與減抗</h2>
+  <p class="hint">勾選的效果都會納入搜尋。計算時會試遍各種出招順序，自動決定誰要放、先放誰。</p>
+  <div id="buffs"></div>
+  <h3>自訂增益</h3>
+  <p class="hint">沒有建模的角色或效果，可以在這裡自己填（例如攻擊力% 填 20 代表 +20%）。這些會一直生效。</p>
+  <div id="custom"></div>
+  <button id="addCustom">＋ 新增一列</button>
+</section>
+
+<div class="calcbar"><button id="calc" class="pri big">計算最大傷害</button></div>
+
+<section id="result"></section>
+
+<section class="foot">
+  <h2>說明與限制</h2>
+  <ul class="hint">
+    <li>已建模隊友效果的角色：<span id="modelled"></span>。其他角色仍可當核爆角色計算，只是他們給隊友的增益要用「自訂增益」補上。</li>
+    <li>傷害公式：基礎倍率 × 增傷 × 暴擊 × 防禦 × 抗性 × 反應。期望傷害用「1 + 暴擊率 × 暴擊傷害」平均，暴擊時用「1 + 暴擊傷害」。</li>
+    <li>反應：蒸發、融化、超激化、蔓激化。月曜反應與擴散、超載等劇變反應尚未加入。多段招式預設每段都觸發反應，可以在「觸發反應的段數」調整。</li>
+    <li>展示櫃面板已包含聖遺物兩件套、武器常駐數值；需要條件觸發的四件套與武器效果，會列在增益清單裡讓你選。</li>
+    <li>招式施放時間是估計值，持續時間很短的增益（例如千岩牢固 3 秒）可能會比實際更容易或更難吃到。</li>
+    <li>資料來源：角色、武器、天賦倍率取自 genshin-db；展示櫃與圖示來自 Enka.Network；等級係數取自遊戲資料表。本工具為玩家自製，與 HoYoverse 無關。</li>
+  </ul>
+  <button id="reset" class="ghost sm">清除記住的資料</button>
+</section>
+</main>
+
+<dialog id="form">
+  <form id="formEl" method="dialog">
+    <h2 id="formTitle">手動加入角色</h2>
+    <div class="grid">
+      <label>角色<select id="fChar"></select></label>
+      <label>等級<input id="fLevel" type="number" min="1" max="100" value="90"></label>
+      <label>命之座<input id="fCons" type="number" min="0" max="6" value="0"></label>
+      <label>普攻天賦<input id="fNa" type="number" min="1" max="10" value="9"></label>
+      <label>戰技天賦<input id="fE" type="number" min="1" max="10" value="9"></label>
+      <label>爆發天賦<input id="fQ" type="number" min="1" max="10" value="9"></label>
+      <label>武器<select id="fWeapon"></select></label>
+      <label>武器等級<input id="fWLevel" type="number" min="1" max="100" value="90"></label>
+      <label>精煉<input id="fRefine" type="number" min="1" max="5" value="1"></label>
+      <label class="wide">四件套<select id="fSet"></select></label>
+    </div>
+    <p class="hint">天賦填不含命座加成的等級，3 命、5 命的 +3 會自動加上。</p>
+    <h3>面板數值（照遊戲裡角色屬性頁填）</h3>
+    <p id="fBase" class="sub"></p>
+    <div class="grid">
+      <label>生命值上限<input id="p_hp" type="number" step="any"></label>
+      <label>攻擊力<input id="p_atk" type="number" step="any"></label>
+      <label>防禦力<input id="p_def" type="number" step="any"></label>
+      <label>元素精通<input id="p_em" type="number" step="any"></label>
+      <label>暴擊率（%）<input id="p_cr" type="number" step="any"></label>
+      <label>暴擊傷害（%）<input id="p_cd" type="number" step="any"></label>
+      <label>元素充能效率（%）<input id="p_er" type="number" step="any"></label>
+      <label>本身元素傷害加成（%）<input id="p_dmg" type="number" step="any"></label>
+      <label>物理傷害加成（%）<input id="p_phys" type="number" step="any"></label>
+    </div>
+    <p class="hint">沒有聖遺物資料時，可以先按「帶入預設值」（只含角色與武器本身的數值）。</p>
+    <div class="row end">
+      <button id="fDefaults">帶入預設值</button>
+      <button id="fCancel" class="ghost">取消</button>
+      <button type="submit" class="pri">儲存</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
