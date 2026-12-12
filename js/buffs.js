@@ -153,7 +153,7 @@ export const CHAR_BUFFS = {
       u.cons >= 6 && make(u, 'c6', {
         name: '6 命：「萬眾矚目」普攻轉水並依生命值加傷', action: 'E', dur: 10, target: 'self', cast: 0.5,
         desc: '施放元素戰技後 10 秒內，普攻、重擊、下落攻擊轉為水元素，傷害提高生命值上限的 18%；處於芒性時再提高 25%（最多 6 次）',
-        opts: [{ k: 'pneuma', label: '處於芒性（再加 25% 生命值）', type: 'bool', def: false }],
+        opts: [{ k: 'pneuma', label: '處於芒性（再加 25% 生命值）', type: 'bool', def: true }],
         eff: x => x.hit.unit === u && isNACat(x.hit.cat) && x.hit.elem === 'hydro'
           ? { flatHp: Math.min(x.hit.mv.hits, 6) * (0.18 + (x.o.pneuma ? 0.25 : 0)) } : null,
       }),
