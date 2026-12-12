@@ -2,11 +2,12 @@
 // 先直接連線；若瀏覽器擋下（跨網域限制），改走公開的轉送服務。
 const API = uid => `https://enka.network/api/uid/${uid}/`;
 const ROUTES = [
-  { url: u => u },
-  { url: u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}` },
-  { url: u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
-  { url: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, wrapped: true },
-  { url: u => `https://corsproxy.io/?url=${encodeURIComponent(u)}` },
+  { name: '直連', url: u => u },
+  { name: '通道A', url: u => `https://api.cors.lol/?url=${encodeURIComponent(u)}` },
+  { name: '通道B', url: u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}` },
+  { name: '通道C', url: u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
+  { name: '通道D', url: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, wrapped: true },
+  { name: '通道E', url: u => `https://corsproxy.io/?url=${encodeURIComponent(u)}` },
 ];
 
 function fetchWithTimeout(url, ms) {
@@ -33,28 +34,34 @@ export async function fetchShowcase(uid, onStep) {
     if (c && Date.now() < c.until) return { ...c.data, cached: true };
   } catch (e) { /* 忽略 */ }
 
-  let lastErr = null;
+  const log = [];
   for (let i = 0; i < ROUTES.length; i++) {
     onStep && onStep(i);
+    const route = ROUTES[i];
     try {
-      const route = ROUTES[i];
       const res = await fetchWithTimeout(route.url(API(uid)), 12000);
       if (!res.ok) {
-        if (ERR[res.status] && [400, 404, 424, 429].includes(res.status)) throw Object.assign(new Error(ERR[res.status]), { final: true });
-        lastErr = new Error(ERR[res.status] || `連線失敗（${res.status}）`); continue;
+        if (ERR[res.status] && [400, 404, 424, 429].includes(res.status) && i === 0) throw Object.assign(new Error(ERR[res.status]), { final: true });
+        log.push(`${route.name}：${res.status}`); continue;
       }
-      let data = await res.json();
-      if (route.wrapped) data = JSON.parse(data.contents || 'null');
-      if (!data || !data.playerInfo) { lastErr = new Error('收到的資料格式不對'); continue; }
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch (e) { log.push(`${route.name}：不是資料`); continue; }
+      if (route.wrapped) {
+        const st = data.status && data.status.http_code;
+        if (st && st !== 200) { if ([400, 404, 424, 429].includes(st)) throw Object.assign(new Error(ERR[st]), { final: true }); log.push(`${route.name}：${st}`); continue; }
+        try { data = JSON.parse(data.contents || 'null'); } catch (e) { log.push(`${route.name}：不是資料`); continue; }
+      }
+      if (!data || !data.playerInfo) { log.push(`${route.name}：格式不對`); continue; }
       const ttl = Math.max(Number(data.ttl) || 60, 60);
       try { localStorage.setItem(cacheKey, JSON.stringify({ until: Date.now() + ttl * 1000, data })); } catch (e) { /* 空間不足時略過 */ }
       return data;
     } catch (e) {
       if (e.final) throw e;
-      lastErr = e;
+      log.push(`${route.name}：${e.name === 'AbortError' ? '逾時' : '被擋下'}`);
     }
   }
-  throw new Error('連不上 Enka（' + (lastErr ? lastErr.message : '未知原因') + '）。可以改用下方「貼上資料」');
+  throw new Error('連不上 Enka（' + log.join('、') + '）。可以改用下方「貼上資料」');
 }
 
 export function parsePasted(text) {
