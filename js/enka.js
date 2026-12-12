@@ -1,7 +1,9 @@
 // 從 Enka.Network 讀取展示櫃
 // 先直接連線；若瀏覽器擋下（跨網域限制），改走公開的轉送服務。
+import { RELAY_URL } from './config.js';
 const API = uid => `https://enka.network/api/uid/${uid}/`;
 const ROUTES = [
+  ...(RELAY_URL ? [{ name: '自己的轉送站', url: (u, uid) => `${RELAY_URL.replace(/\/$/, '')}/uid/${uid}` }] : []),
   { name: '直連', url: u => u },
   { name: '通道A', url: u => `https://api.cors.lol/?url=${encodeURIComponent(u)}` },
   { name: '通道B', url: u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}` },
@@ -39,9 +41,9 @@ export async function fetchShowcase(uid, onStep) {
     onStep && onStep(i);
     const route = ROUTES[i];
     try {
-      const res = await fetchWithTimeout(route.url(API(uid)), 12000);
+      const res = await fetchWithTimeout(route.url(API(uid), uid), 12000);
       if (!res.ok) {
-        if (ERR[res.status] && [400, 404, 424, 429].includes(res.status) && i === 0) throw Object.assign(new Error(ERR[res.status]), { final: true });
+        if (ERR[res.status] && [400, 404, 424, 429].includes(res.status) && (route.name === '直連' || route.name === '自己的轉送站')) throw Object.assign(new Error(ERR[res.status]), { final: true });
         log.push(`${route.name}：${res.status}`); continue;
       }
       const text = await res.text();
