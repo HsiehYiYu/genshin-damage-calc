@@ -456,6 +456,7 @@ async function main() {
   $('#fetchBtn').onclick = onFetch;
   $('#uid').addEventListener('keydown', e => { if (e.key === 'Enter') onFetch(); });
   $('#pasteBtn').onclick = onPaste;
+  $('#pasteText').addEventListener('paste', () => setTimeout(() => { if ($('#pasteText').value.trim().startsWith('{')) onPaste(); }, 0));
   $('#roster').addEventListener('click', onRosterClick);
   $('#addManual').onclick = () => openForm(null);
   $('#fChar').onchange = () => { refreshWeaponSelect(null); fillDefaults(); };
