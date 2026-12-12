@@ -14,6 +14,9 @@ const isAttackCat = c => ['na', 'ca', 'plunge', 'e', 'q'].includes(c);
 const isPlungeImpact = h => h.cat === 'plunge' && (h.mv.name.includes('墜地') || h.mv.name.includes('衝擊'));
 const rf = (u, arr) => arr[Math.min(Math.max((u.weapon && u.weapon.refine) || 1, 1), 5) - 1];
 
+const isMoonsign = u => (u.c.passives || []).some(p => (p.n || '').includes('月兆祝賜'));
+const moonsignLv = team => team.filter(isMoonsign).length; // 1 = 初輝, 2+ = 滿輝
+
 function make(src, key, def) {
   return {
     id: `${src.uid}:${key}`, src, srcName: src.name, action: null, dur: Infinity, target: 'team',
@@ -295,6 +298,11 @@ export const CHAR_BUFFS = {
   },
 
   mavuika: (u) => [
+    make(u, 'a1', {
+      name: '炎花獻禮：攻擊力 +30%', action: null, target: 'self',
+      desc: '隊伍觸發「夜魂迸發」後，瑪薇卡攻擊力提升 30%，持續 10 秒（她在夜魂加持下打出反應就會觸發）',
+      eff: x => ({ atkPct: 0.3 }),
+    }),
     make(u, 'a4', {
       name: '「基揚戈茲」：場上角色增傷（隨時間降低）', action: 'Q', dur: 20, target: 'active', selfOnCast: true,
       desc: '依施放時的戰意，每點使場上角色傷害提升 0.2%（最多 40%），20 秒內逐漸降為 0' + (u.cons >= 4 ? '；4 命：不再降低並額外 +10%' : ''),
@@ -316,6 +324,29 @@ export const CHAR_BUFFS = {
         if (u.cons >= 2) o.baseAtk = 200;
         return Object.keys(o).length ? o : null;
       },
+    }),
+  ],
+
+  columbina: (u, team) => {
+    const els = elemsOf(team);
+    const kind = els.has('electro') ? 'charged' : els.has('dendro') ? 'bloom' : els.has('geo') ? 'crystal' : null;
+    const full = moonsignLv(team) >= 2;
+    const hpC2 = () => P(u).hp + P(u).baseHP * 0.4;
+    const label = { charged: '月感電：場上角色攻擊力 +1% 哥倫比婭生命值', bloom: '月綻放：場上角色元素精通 +0.35% 哥倫比婭生命值', crystal: '月結晶：場上角色防禦力 +1% 哥倫比婭生命值' };
+    return [
+      u.cons >= 2 && full && kind && make(u, 'c2', {
+        name: '2 命·滿輝：' + label[kind], action: u.cons >= 1 ? 'E' : null, dur: 8, target: 'active',
+        desc: '觸發引力干涉時（1 命起放戰技就會觸發）哥倫比婭生命值上限 +40%，並依隊伍裡的月曜反應種類給場上角色加成，持續 8 秒。需要隊伍月兆達到滿輝（兩名月兆角色）',
+        eff: x => kind === 'charged' ? { atkFlat: 0.01 * hpC2() } : kind === 'bloom' ? { em: 0.0035 * hpC2() } : { defFlat: 0.01 * hpC2() },
+      }),
+    ];
+  },
+
+  lauma: (u) => [
+    make(u, 'e', {
+      name: '霜林聖域：草、水元素抗性降低', action: 'E', dur: 10, target: 'enemy',
+      desc: '戰技或霜林聖域命中敵人後，敵人的草元素與水元素抗性降低，持續 10 秒',
+      eff: x => ['dendro', 'hydro'].includes(x.hit.elem) ? { res: tv(u, 'e', '元素抗性降低') || 0.25 } : null,
     }),
   ],
 
@@ -785,6 +816,12 @@ export const WEAPON_BUFFS = {
     opts: [{ k: 'n', label: '巴印層數', type: 'number', def: 3, min: 0, max: 3 }],
     eff: x => x.hit.elem === u.elem ? { dmg: [0, rf(u, [0.08, 0.1, 0.12, 0.14, 0.16]), rf(u, [0.16, 0.2, 0.24, 0.28, 0.32]), rf(u, [0.28, 0.35, 0.42, 0.49, 0.56])][Math.min(x.o.n, 3)] } : null,
   })],
+  athousandblazingsuns: u => [make(u, 'w:tbs', {
+    name: '落日重燃的黎明：焚光', action: null, target: 'self',
+    desc: '施放戰技或爆發後暴擊傷害、攻擊力提升；夜魂加持狀態下效果提高 75%',
+    opts: [{ k: 'ns', label: '處於夜魂加持', type: 'bool', def: true }],
+    eff: x => { const m = x.o.ns ? 1.75 : 1; return { cd: rf(u, [0.2, 0.25, 0.3, 0.35, 0.4]) * m, atkPct: rf(u, [0.28, 0.35, 0.42, 0.49, 0.56]) * m }; },
+  })],
   kagurasverity: u => [make(u, 'w:kagura', {
     name: '神樂之真意：神樂舞', target: 'self',
     desc: '3 層時元素戰技傷害提升 36%，並獲得 12% 所有元素傷害加成（以精煉 1 計，依精煉提高）',
@@ -795,6 +832,14 @@ export const WEAPON_BUFFS = {
 // 有建立模型的角色清單（顯示在網頁上）
 export const MODELLED = Object.keys(CHAR_BUFFS);
 
+// 有條件的 2 件套效果（無條件的已算在面板裡）
+export const SET2_BUFFS = {
+  obsidiancodex: u => [make(u, 'set2:oc', {
+    name: '黑曜秘典 2 件：增傷 15%', target: 'self', desc: '處於夜魂加持狀態並在場上時，造成的傷害提高 15%',
+    eff: x => ({ dmg: 0.15 }),
+  })],
+};
+
 export function buildBuffs(team) {
   const list = [];
   for (const u of team) {
@@ -802,6 +847,7 @@ export function buildBuffs(team) {
     if (f) list.push(...f(u, team).filter(Boolean));
     for (const [k, n] of Object.entries(u.sets || {})) {
       if (n >= 4 && SET_BUFFS[k]) list.push(...SET_BUFFS[k](u, team).filter(Boolean));
+      if (n >= 2 && SET2_BUFFS[k]) list.push(...SET2_BUFFS[k](u, team).filter(Boolean));
     }
     const wk = u.weapon && u.weapon.w && u.weapon.w.key;
     if (wk && WEAPON_BUFFS[wk]) list.push(...WEAPON_BUFFS[wk](u, team).filter(Boolean));
