@@ -32,7 +32,7 @@ export function defMul(charLv, enemyLv, defRed, defIgnore) {
   return (charLv + 100) / ((charLv + 100) + (enemyLv + 100) * k);
 }
 
-const SUM_KEYS = ['atkPct', 'atkFlat', 'baseAtk', 'hpPct', 'hpFlat', 'defPct', 'defFlat', 'em', 'cr', 'cd', 'dmg', 'flat', 'multAtk', 'res', 'defRed', 'defIgnore', 'react'];
+const SUM_KEYS = ['atkPct', 'atkFlat', 'baseAtk', 'hpPct', 'hpFlat', 'defPct', 'defFlat', 'em', 'cr', 'cd', 'dmg', 'flat', 'flatHp', 'flatAtk', 'flatDef', 'multAtk', 'res', 'defRed', 'defIgnore', 'react'];
 
 function zeroEff() { const o = { baseMult: 1, post: [] }; for (const k of SUM_KEYS) o[k] = 0; return o; }
 
@@ -67,6 +67,8 @@ export function computeHit(S, effs) {
     dmg: (P.dmg[S.elem] || 0) + acc.dmg,
   };
   for (const f of acc.post) f(st);
+  // 依最終面板換算的固定加傷（例如芙寧娜 6 命：生命值上限的倍率）
+  acc.flat += acc.flatHp * st.hp + acc.flatAtk * st.atk + acc.flatDef * st.def;
 
   const mv = S.move;
   let talentBase = 0;

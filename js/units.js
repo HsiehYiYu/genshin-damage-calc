@@ -166,6 +166,7 @@ const INFUSE = { hutao: 1, alhaitham: 1, kamisatoayaka: 1, diluc: 1, xiao: 1, wa
 export function defaultHitElem(u, mv) {
   if (mv.t !== 'na') return u.elem;
   if (INFUSE[u.c.key]) return u.elem;
+  if (u.c.key === 'furina' && u.cons >= 6) return u.elem; // 6 命：萬眾矚目期間普攻轉水
   if (u.c.weapon === 'bow' && mv.cat === 'ca' && mv.name !== '瞄準射擊') return u.elem;
   if (u.c.weapon === 'catalyst') return u.elem;
   if (mv.name.includes('滿蓄力') || mv.name.includes('破局矢') || mv.name.includes('霜華') || mv.name.includes('二段蓄力')) return u.elem;

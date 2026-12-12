@@ -129,14 +129,36 @@ export const CHAR_BUFFS = {
     ];
   },
 
-  furina: (u) => [
-    make(u, 'q', {
-      name: '萬眾狂歡：氣氛值增傷', action: 'Q', dur: tv(u, 'q', '持續時間') || 18, target: 'team',
-      desc: '每點氣氛值提升隊伍造成的傷害',
-      opts: [{ k: 'fan', label: '氣氛值', type: 'number', def: u.cons >= 1 ? 400 : 300, min: 0, max: u.cons >= 1 ? 400 : 300 }],
-      eff: x => ({ dmg: Math.min(x.o.fan, u.cons >= 1 ? 400 : 300) * tv(u, 'q', '氣氛值轉化提升傷害比例') }),
-    }),
-  ],
+  furina: (u) => {
+    const cap = u.cons >= 1 ? 400 : 300;
+    const isSalon = x => x.hit.unit === u && x.hit.cat === 'e' && /烏瑟|海薇瑪|謝貝蕾妲/.test(x.hit.mv.name);
+    return [
+      make(u, 'q', {
+        name: '萬眾狂歡：氣氛值增傷', action: 'Q', dur: tv(u, 'q', '持續時間') || 18, target: 'team',
+        desc: `每點氣氛值提升隊伍造成的傷害，上限 ${cap} 點` + (u.cons >= 1 ? '（1 命：上限 400、開場即有 150 點）' : ''),
+        opts: [{ k: 'fan', label: '氣氛值', type: 'number', def: cap, min: 0, max: cap }],
+        eff: x => ({ dmg: Math.min(x.o.fan, cap) * tv(u, 'q', '氣氛值轉化提升傷害比例') }),
+      }),
+      u.cons >= 2 && make(u, 'c2', {
+        name: '2 命：超出的氣氛值轉為生命值上限', action: 'Q', dur: tv(u, 'q', '持續時間') || 18, target: 'self',
+        desc: '氣氛值獲取提升 250%，超過上限的每點氣氛值讓芙寧娜生命值上限提升 0.35%，最多 140%（實戰約數秒內就會疊滿）',
+        opts: [{ k: 'over', label: '超出上限的氣氛值', type: 'number', def: 400, min: 0, max: 400 }],
+        eff: x => ({ hpPct: Math.min(0.0035 * Math.max(x.o.over, 0), 1.4) }),
+      }),
+      make(u, 'a4', {
+        name: '無人聽的自白：沙龍成員增傷', action: null, target: 'self',
+        desc: '每 1000 點生命值上限，讓沙龍成員（烏瑟勳爵、海薇瑪夫人、謝貝蕾妲小姐）的傷害提升 0.7%，最多 28%',
+        eff: x => isSalon(x) ? { post: st => { st.dmg += Math.min(0.007 * st.hp / 1000, 0.28); } } : null,
+      }),
+      u.cons >= 6 && make(u, 'c6', {
+        name: '6 命：「萬眾矚目」普攻轉水並依生命值加傷', action: 'E', dur: 10, target: 'self', cast: 0.5,
+        desc: '施放元素戰技後 10 秒內，普攻、重擊、下落攻擊轉為水元素，傷害提高生命值上限的 18%；處於芒性時再提高 25%（最多 6 次）',
+        opts: [{ k: 'pneuma', label: '處於芒性（再加 25% 生命值）', type: 'bool', def: false }],
+        eff: x => x.hit.unit === u && isNACat(x.hit.cat) && x.hit.elem === 'hydro'
+          ? { flatHp: Math.min(x.hit.mv.hits, 6) * (0.18 + (x.o.pneuma ? 0.25 : 0)) } : null,
+      }),
+    ];
+  },
 
   yelan: (u) => [
     make(u, 'a4', {
