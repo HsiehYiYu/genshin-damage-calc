@@ -393,8 +393,13 @@ function renderResult(results, S, ms) {
   const r = top.best, u = S.unit, mv = S.move;
   const RN = k => REACTIONS[k].name;
   const ACT = { E: '元素戰技', Q: '元素爆發' };
-  const steps = top.seq.map((a, i) => `<li><b>${esc(a.src.name)}</b> 施放${ACT[a.type]}<span class="sub">（距離核爆出手約 ${r.times.get(a.id).toFixed(1)} 秒）</span></li>`);
-  steps.push(`<li class="final"><b>${esc(u.name)}</b> 打出「${esc(mv.name)}」${top.reaction.key !== 'none' ? `，觸發${RN(top.reaction.key)}` : ''}</li>`);
+  const noteList = (list, key) => [...new Set(list.filter(b => b[key]).map(b => b[key](bstate(b).o)))].filter(Boolean);
+  const steps = top.seq.map((a, i) => {
+    const notes = noteList(a.buffs, 'note');
+    return `<li><b>${esc(a.src.name)}</b> 施放${ACT[a.type]}${notes.length ? `，${esc(notes.join('；'))}` : ''}<span class="sub">（距離核爆出手約 ${r.times.get(a.id).toFixed(1)} 秒）</span></li>`;
+  });
+  const hitNotes = noteList(top.prep.always, 'hitNote');
+  steps.push(`<li class="final">${hitNotes.length ? esc(hitNotes.join('；')) + '，然後' : ''}<b>${esc(u.name)}</b> 打出「${esc(mv.name)}」${top.reaction.key !== 'none' ? `，觸發${RN(top.reaction.key)}` : ''}</li>`);
   const p = r.parts, st = r.st;
   const contrib = top.contrib.filter(c => c.gain > 0.5).sort((a, b) => b.gain - a.gain);
   const zero = top.contrib.filter(c => c.gain <= 0.5);

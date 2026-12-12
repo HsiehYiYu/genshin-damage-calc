@@ -15,6 +15,9 @@ const isPlungeImpact = h => h.cat === 'plunge' && (h.mv.name.includes('墜地') 
 const rf = (u, arr) => arr[Math.min(Math.max((u.weapon && u.weapon.refine) || 1, 1), 5) - 1];
 
 const isMoonsign = u => (u.c.passives || []).some(p => (p.n || '').includes('月兆祝賜'));
+// 放元素戰技才進入夜魂加持的角色：夜魂相關效果要先放戰技
+const NIGHTSOUL_E = ['mavuika', 'kinich', 'mualani', 'chasca', 'kachina', 'varesa', 'iansan', 'ororon', 'xilonen', 'citlali'];
+const ns = u => NIGHTSOUL_E.includes(u.c.key) ? { action: 'E', dur: 20, note: () => '進入夜魂加持狀態' } : {};
 const moonsignLv = team => team.filter(isMoonsign).length; // 1 = 初輝, 2+ = 滿輝
 
 function make(src, key, def) {
@@ -137,7 +140,7 @@ export const CHAR_BUFFS = {
     const isSalon = x => x.hit.unit === u && x.hit.cat === 'e' && /烏瑟|海薇瑪|謝貝蕾妲/.test(x.hit.mv.name);
     return [
       make(u, 'q', {
-        name: '萬眾狂歡：氣氛值增傷', action: 'Q', dur: tv(u, 'q', '持續時間') || 18, target: 'team',
+        name: '萬眾狂歡：氣氛值增傷', action: 'Q', wait: true, note: o => `等氣氛值累積到 ${o.fan} 點（隊友扣血、回血都會累積）再接下一步`, dur: tv(u, 'q', '持續時間') || 18, target: 'team',
         desc: `每點氣氛值提升隊伍造成的傷害，上限 ${cap} 點` + (u.cons >= 1 ? '（1 命：上限 400、開場即有 150 點）' : ''),
         opts: [{ k: 'fan', label: '氣氛值', type: 'number', def: cap, min: 0, max: cap }],
         eff: x => ({ dmg: Math.min(x.o.fan, cap) * tv(u, 'q', '氣氛值轉化提升傷害比例') }),
@@ -299,7 +302,7 @@ export const CHAR_BUFFS = {
 
   mavuika: (u) => [
     make(u, 'a1', {
-      name: '炎花獻禮：攻擊力 +30%', action: null, target: 'self',
+      name: '炎花獻禮：攻擊力 +30%', ...ns(u), target: 'self',
       desc: '隊伍觸發「夜魂迸發」後，瑪薇卡攻擊力提升 30%，持續 10 秒（她在夜魂加持下打出反應就會觸發）',
       eff: x => ({ atkPct: 0.3 }),
     }),
@@ -316,6 +319,7 @@ export const CHAR_BUFFS = {
       name: '燔天之時：戰意提升傷害（瑪薇卡自己）', action: null, target: 'self',
       desc: '墜日斬、馳輪車普攻與重擊依戰意提升傷害' + (u.cons >= 2 ? '；2 命：基礎攻擊力 +200' : ''),
       opts: [{ k: 'sp', label: '戰意', type: 'number', def: 200, min: 0, max: 200 }],
+      hitNote: o => `先讓隊友打普攻把戰意累積到 ${o.sp} 點`,
       eff: x => {
         const o = {}; const n = x.hit.mv.name;
         if (x.hit.mv.t === 'q' && n.includes('技能傷害')) o.multAtk = x.o.sp * tv(u, 'q', '墜日斬傷害提升');
@@ -723,7 +727,7 @@ export const SET_BUFFS = {
     eff: x => isNACat(x.hit.cat) ? { dmg: 0.4 } : null,
   })],
   obsidiancodex: u => [make(u, 'set:oc', {
-    name: '黑曜秘典：暴擊率 +40%', target: 'self', desc: '在場上消耗夜魂值後暴擊率提高 40%',
+    name: '黑曜秘典：暴擊率 +40%', ...ns(u), target: 'self', desc: '在場上消耗夜魂值後暴擊率提高 40%',
     eff: x => ({ cr: 0.4 }),
   })],
   unfinishedreverie: u => [make(u, 'set:ur', {
@@ -818,9 +822,12 @@ export const WEAPON_BUFFS = {
   })],
   athousandblazingsuns: u => [make(u, 'w:tbs', {
     name: '落日重燃的黎明：焚光', action: null, target: 'self',
-    desc: '施放戰技或爆發後暴擊傷害、攻擊力提升；夜魂加持狀態下效果提高 75%',
-    opts: [{ k: 'ns', label: '處於夜魂加持', type: 'bool', def: true }],
-    eff: x => { const m = x.o.ns ? 1.75 : 1; return { cd: rf(u, [0.2, 0.25, 0.3, 0.35, 0.4]) * m, atkPct: rf(u, [0.28, 0.35, 0.42, 0.49, 0.56]) * m }; },
+    desc: '施放戰技或爆發後暴擊傷害、攻擊力提升',
+    eff: x => ({ cd: rf(u, [0.2, 0.25, 0.3, 0.35, 0.4]), atkPct: rf(u, [0.28, 0.35, 0.42, 0.49, 0.56]) }),
+  }), make(u, 'w:tbs-ns', {
+    name: '落日重燃的黎明：夜魂加持下焚光提高 75%', ...ns(u), target: 'self',
+    desc: '處於夜魂加持狀態時，「焚光」的暴擊傷害與攻擊力加成再提高 75%',
+    eff: x => ({ cd: 0.75 * rf(u, [0.2, 0.25, 0.3, 0.35, 0.4]), atkPct: 0.75 * rf(u, [0.28, 0.35, 0.42, 0.49, 0.56]) }),
   })],
   kagurasverity: u => [make(u, 'w:kagura', {
     name: '神樂之真意：神樂舞', target: 'self',
@@ -835,7 +842,7 @@ export const MODELLED = Object.keys(CHAR_BUFFS);
 // 有條件的 2 件套效果（無條件的已算在面板裡）
 export const SET2_BUFFS = {
   obsidiancodex: u => [make(u, 'set2:oc', {
-    name: '黑曜秘典 2 件：增傷 15%', target: 'self', desc: '處於夜魂加持狀態並在場上時，造成的傷害提高 15%',
+    name: '黑曜秘典 2 件：增傷 15%', ...ns(u), target: 'self', desc: '處於夜魂加持狀態並在場上時，造成的傷害提高 15%',
     eff: x => ({ dmg: 0.15 }),
   })],
 };

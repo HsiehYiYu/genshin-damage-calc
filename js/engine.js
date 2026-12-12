@@ -153,6 +153,9 @@ export function evalSeq(S, prep, seq) {
   return r;
 }
 
+// 一樣痛時，需要等待的招式（例如等芙寧娜氣氛值累積）排越前面越好，等待時其他效果才不會先跑掉
+const waitPos = seq => { const i = seq.findIndex(a => a.buffs.some(b => b.wait)); return i < 0 ? 99 : i; };
+
 // 搜尋所有出招順序（含不施放某些招式），找期望傷害最高的一組
 export function optimize(S, buffs, maxActions = 8) {
   const prep = prepare(S, buffs);
@@ -166,7 +169,8 @@ export function optimize(S, buffs, maxActions = 8) {
   const used = new Array(acts.length).fill(false), seq = [];
   const visit = () => {
     const r = evalSeq(S, prep, seq); count++;
-    if (!best || r.exp > best.exp + 1e-9 || (Math.abs(r.exp - best.exp) <= 1e-9 && seq.length < bestSeq.length)) { best = r; bestSeq = seq.slice(); }
+    const tie = best && Math.abs(r.exp - best.exp) <= 1e-9;
+    if (!best || r.exp > best.exp + 1e-9 || (tie && seq.length < bestSeq.length) || (tie && seq.length === bestSeq.length && waitPos(seq) < waitPos(bestSeq))) { best = r; bestSeq = seq.slice(); }
     for (let i = 0; i < acts.length; i++) {
       if (used[i]) continue;
       used[i] = true; seq.push(acts[i]); visit(); seq.pop(); used[i] = false;
